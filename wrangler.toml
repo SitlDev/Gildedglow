@@ -10,7 +10,7 @@ routes = [{ pattern = "facemask.knotstranded.com", custom_domain = true }]
 
 [vars]
 SITE_URL = "https://facemask.knotstranded.com"
-DRY_RUN = "1"
+DRY_RUN = "0"
 RETURN_ADDRESS = '{"name":"Gilded Glow Returns","phone":"","address":{"line1":"330 N Lantana St Suite 28","line2":"PMB 1045","city":"Camarillo","state":"CA","postal_code":"93010","country":"US"}}'
 
 [[d1_databases]]
