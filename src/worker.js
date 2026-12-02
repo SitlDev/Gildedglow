@@ -350,21 +350,28 @@ async function adminPage(env, url, msg = "") {
 // ---------- media (served from the R2 bucket bound as MEDIA, with range support for the video) ----------
 async function serveMedia(env, req, key) {
   if (!env.MEDIA) return null;
-  const obj = await env.MEDIA.get(key, { range: req.headers, onlyIf: req.headers });
-  if (!obj) return new Response("Not found", { status: 404 });
+  const head = await env.MEDIA.head(key);
+  if (!head) return new Response("Not found", { status: 404 });
   const h = new Headers();
-  obj.writeHttpMetadata(h);
-  h.set("etag", obj.httpEtag);
+  head.writeHttpMetadata(h);
+  h.set("etag", head.httpEtag);
   h.set("accept-ranges", "bytes");
   h.set("cache-control", "public, max-age=86400");
-  if (!("body" in obj) || !obj.body) return new Response(null, { status: 304, headers: h });
-  if (obj.range && req.headers.get("range")) {
-    const off = obj.range.offset ?? 0, len = obj.range.length ?? obj.size - off;
-    h.set("content-range", `bytes ${off}-${off + len - 1}/${obj.size}`);
-    h.set("content-length", String(len));
-    return new Response(obj.body, { status: 206, headers: h });
+  if (req.headers.get("if-none-match") === head.httpEtag) return new Response(null, { status: 304, headers: h });
+  const m = (req.headers.get("range") || "").match(/^bytes=(\d*)-(\d*)$/);
+  if (m && (m[1] || m[2])) {
+    const size = head.size;
+    let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+    const obj = await env.MEDIA.get(key, { range: { offset: start, length: end - start + 1 } });
+    h.set("content-range", `bytes ${start}-${end}/${size}`);
+    h.set("content-length", String(end - start + 1));
+    return new Response(req.method === "HEAD" ? null : obj.body, { status: 206, headers: h });
   }
-  h.set("content-length", String(obj.size));
+  h.set("content-length", String(head.size));
+  if (req.method === "HEAD") return new Response(null, { headers: h });
+  const obj = await env.MEDIA.get(key);
   return new Response(obj.body, { headers: h });
 }
 
